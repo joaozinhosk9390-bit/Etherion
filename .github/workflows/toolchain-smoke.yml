@@ -1,0 +1,68 @@
+name: Verificar ambiente Godot e Blender
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  toolchain:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Baixar Godot 4.4.1
+        shell: bash
+        run: |
+          set -euo pipefail
+          base=https://github.com/godotengine/godot-builds/releases/download/4.4.1-stable
+          curl -fL --retry 2 "$base/Godot_v4.4.1-stable_linux.x86_64.zip" -o "$RUNNER_TEMP/godot.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot"
+          chmod +x "$RUNNER_TEMP/godot/Godot_v4.4.1-stable_linux.x86_64"
+          ln -s "$RUNNER_TEMP/godot/Godot_v4.4.1-stable_linux.x86_64" "$RUNNER_TEMP/godot/godot"
+          echo "$RUNNER_TEMP/godot" >> "$GITHUB_PATH"
+      - name: Testar Godot e templates Windows
+        shell: bash
+        run: |
+          set -euo pipefail
+          godot --version
+          curl -fL --retry 2 https://github.com/godotengine/godot-builds/releases/download/4.4.1-stable/Godot_v4.4.1-stable_export_templates.tpz -o "$RUNNER_TEMP/templates.tpz"
+          unzip -q "$RUNNER_TEMP/templates.tpz" -d "$RUNNER_TEMP/export"
+          mkdir -p "$HOME/.local/share/godot/export_templates/4.4.1.stable"
+          cp -a "$RUNNER_TEMP/export/templates/." "$HOME/.local/share/godot/export_templates/4.4.1.stable/"
+          mkdir -p "$RUNNER_TEMP/smoke"
+          cd "$RUNNER_TEMP/smoke"
+          cat > project.godot <<'EOF'
+          config_version=5
+          [application]
+          config/name="Toolchain smoke test"
+          run/main_scene="res://main.tscn"
+          [rendering]
+          renderer/rendering_method="gl_compatibility"
+          EOF
+          cat > main.tscn <<'EOF'
+          [gd_scene format=3]
+          [node name="Main" type="Node"]
+          EOF
+          cat > export_presets.cfg <<'EOF'
+          [preset.0]
+          name="Windows Desktop"
+          platform="Windows Desktop"
+          runnable=true
+          export_filter="all_resources"
+          export_path="Smoke.exe"
+          [preset.0.options]
+          binary_format/embed_pck=true
+          binary_format/architecture="x86_64"
+          EOF
+          godot --headless --editor --import --path .
+          godot --headless --path . --quit
+          godot --headless --path . --export-release "Windows Desktop" Smoke.exe
+          test -s Smoke.exe
+          file Smoke.exe
+      - name: Testar Blender em modo headless
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y blender
+          blender --background --factory-startup --python-expr "import bpy; print(bpy.app.version_string); assert bpy.data.objects.get('Cube') is not None" --python-exit-code 1
