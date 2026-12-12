@@ -1,0 +1,124 @@
+name: Integracao de personagem 3D
+on:
+  push:
+    paths: [".github/workflows/asset-integration.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  roundtrip:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Instalar ferramentas
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y blender
+          base=https://github.com/godotengine/godot-builds/releases/download/4.4.1-stable
+          curl -fL --retry 2 "$base/Godot_v4.4.1-stable_linux.x86_64.zip" -o "$RUNNER_TEMP/godot.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot"
+          chmod +x "$RUNNER_TEMP/godot/Godot_v4.4.1-stable_linux.x86_64"
+          ln -s "$RUNNER_TEMP/godot/Godot_v4.4.1-stable_linux.x86_64" "$RUNNER_TEMP/godot/godot"
+          echo "$RUNNER_TEMP/godot" >> "$GITHUB_PATH"
+      - name: Importar e exportar humanoide animado de referencia
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/character-lab"
+          cd "$RUNNER_TEMP/character-lab"
+          source=https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/CesiumMan
+          curl -fL --retry 2 "$source/glTF-Binary/CesiumMan.glb" -o input.glb
+          curl -fL --retry 2 "$source/LICENSE.md" -o LICENSE.md
+          cat > roundtrip.py <<'PY'
+          import bpy, json
+          bpy.ops.wm.read_factory_settings(use_empty=True)
+          bpy.ops.import_scene.gltf(filepath="input.glb")
+          meshes=[o for o in bpy.context.scene.objects if o.type=="MESH"]
+          rigs=[o for o in bpy.context.scene.objects if o.type=="ARMATURE"]
+          assert meshes and rigs and bpy.data.actions, "Expected mesh, skeleton and animation"
+          assert any(m.type=="ARMATURE" for o in meshes for m in o.modifiers)
+          bpy.ops.export_scene.gltf(filepath="character.glb", export_format="GLB", export_animations=True)
+          with open("report.json","w") as f:
+              json.dump({"meshes":len(meshes),"bones":sum(len(r.data.bones) for r in rigs),"actions":len(bpy.data.actions),"vertices":sum(len(m.data.vertices) for m in meshes)},f,indent=2)
+          PY
+          blender --background --python-exit-code 1 --python roundtrip.py
+          test -s character.glb
+          cat report.json
+      - name: Validar malha esqueleto e animacao dentro do Godot
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/character-lab"
+          rm input.glb
+          cat > project.godot <<'EOF'
+          config_version=5
+          [application]
+          config/name="Character Integration Test"
+          [rendering]
+          renderer/rendering_method="gl_compatibility"
+          EOF
+          cat > validate.gd <<'EOF'
+          extends SceneTree
+          func _initialize():
+              var resource = load("res://character.glb")
+              if not resource is PackedScene:
+                  push_error("Character import failed")
+                  quit(1)
+                  return
+              var model = resource.instantiate()
+              root.add_child(model)
+              var skeletons = model.find_children("*", "Skeleton3D", true, false)
+              var players = model.find_children("*", "AnimationPlayer", true, false)
+              var meshes = model.find_children("*", "MeshInstance3D", true, false)
+              if skeletons.is_empty() or players.is_empty() or meshes.is_empty():
+                  push_error("Missing skeleton, animation player or mesh")
+                  quit(1)
+                  return
+              var animation_player = players[0]
+              var clips = animation_player.get_animation_list()
+              if clips.is_empty():
+                  quit(1)
+                  return
+              animation_player.play(clips[0])
+              animation_player.advance(0.2)
+              print("Validated Godot model: ", skeletons[0].get_bone_count(), " bones, clips: ", clips)
+              quit(0)
+          EOF
+          godot --headless --editor --import --path .
+          godot --headless --path . --script validate.gd
+      - name: Guardar relatorio de integracao
+        uses: actions/upload-artifact@v4
+        with:
+          name: character-integration-report
+          path: ${{ runner.temp }}/character-lab/report.json
+          if-no-files-found: error
+          retention-days: 3
+  mpfb:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Instalar Blender 4.2 LTS
+        run: |
+          set -euo pipefail
+          curl -fL --retry 2 https://download.blender.org/release/Blender4.2/blender-4.2.9-linux-x64.tar.xz -o "$RUNNER_TEMP/blender.tar.xz"
+          tar -xJf "$RUNNER_TEMP/blender.tar.xz" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/blender-4.2.9-linux-x64" >> "$GITHUB_PATH"
+      - name: Instalar MPFB e validar API de anatomia
+        run: |
+          set -euo pipefail
+          blender --command extension sync
+          blender --command extension install mpfb --enable
+          cat > "$RUNNER_TEMP/check_mpfb.py" <<'PY'
+          import bpy, importlib, sys
+          bpy.ops.object.select_all(action="SELECT")
+          bpy.ops.object.delete(use_global=False)
+          candidates=[m for m in sys.modules if m.endswith("mpfb.services.humanservice")]
+          assert candidates, "MPFB not loaded"
+          service=importlib.import_module(candidates[0]).HumanService
+          body=service.create_human()
+          service.add_builtin_rig(body,"game_engine")
+          assert body.type=="MESH" and len(body.data.vertices)>1000
+          rigs=[o for o in bpy.context.scene.objects if o.type=="ARMATURE"]
+          assert rigs and len(rigs[0].data.bones)>10
+          print("MPFB human base:",len(body.data.vertices),"vertices;",len(rigs[0].data.bones),"bones")
+          PY
+          blender --background --python-exit-code 1 --python "$RUNNER_TEMP/check_mpfb.py"
