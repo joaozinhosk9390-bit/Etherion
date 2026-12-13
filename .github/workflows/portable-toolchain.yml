@@ -1,0 +1,34 @@
+name: Ferramentas portateis Godot
+on:
+  push:
+    paths: [".github/workflows/portable-toolchain.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Baixar ferramentas oficiais
+        run: |
+          set -euo pipefail
+          base=https://github.com/godotengine/godot-builds/releases/download/4.4.1-stable
+          mkdir -p output
+          curl -fL --retry 2 "$base/Godot_v4.4.1-stable_linux.x86_64.zip" -o output/godot-linux.zip
+          curl -fL --retry 2 "$base/Godot_v4.4.1-stable_export_templates.tpz" -o "$RUNNER_TEMP/templates.tpz"
+          unzip -q "$RUNNER_TEMP/templates.tpz" templates/windows_release_x86_64.exe -d "$RUNNER_TEMP"
+          zip -j -9 output/windows-template.zip "$RUNNER_TEMP/templates/windows_release_x86_64.exe"
+          sha256sum output/*.zip > output/SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: godot-linux-portable
+          path: output/godot-linux.zip
+          compression-level: 0
+          retention-days: 1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: godot-windows-template
+          path: output/windows-template.zip
+          compression-level: 0
+          retention-days: 1
