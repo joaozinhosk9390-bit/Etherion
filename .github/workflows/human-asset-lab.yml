@@ -66,15 +66,15 @@ jobs:
                       for b in bones:
                           b.rotation_mode="QUATERNION"
                           b.rotation_quaternion=(1,0,0,0)
-                      orient("upperarm_l",(0,1,0),1.15)
-                      orient("upperarm_r",(0,1,0),-1.15)
+                      orient("upperarm_l",(0,1,0),0.38)
+                      orient("upperarm_r",(0,1,0),-0.38)
                       orient("thigh_l",(1,0,0),s*amp)
                       orient("thigh_r",(1,0,0),-s*amp)
                       orient("calf_l",(1,0,0),max(0,-s)*amp*.85)
                       orient("calf_r",(1,0,0),max(0,s)*amp*.85)
                       if name=="attack":
-                          orient("upperarm_r",(0,1,0),-1.15+math.sin(phase/2)*1.5)
-                          orient("lowerarm_r",(1,0,0),-math.sin(phase/2)*1.0)
+                          orient("upperarm_r",(0,1,0),-0.38+math.sin(phase/2)*0.8)
+                          orient("lowerarm_r",(1,0,0),-math.sin(phase/2)*0.7)
                       for n in required:
                           bones[n].keyframe_insert("rotation_quaternion",frame=frame,group=n)
                   rig.animation_data.action=None
@@ -84,9 +84,9 @@ jobs:
               bpy.context.scene.frame_set(1)
           variants=[
               ("hero_m",1.0,0.45,"young_asian_male","short02",["rehmanpolanski_viking_tunic","rehmanpolanski_viking_pants","rehmanpolanski_viking_boots"]),
-              ("hero_f",0.0,0.45,"young_asian_female","long01",["donitz_monk_robe_hood_off","shoes02"]),
+              ("hero_f",0.0,0.45,"young_asian_female","long01",["donitz_monk_robe","shoes02"]),
               ("aldric",1.0,0.75,"old_asian_male","ponytail01",["donitz_monk_robe","shoes02"]),
-              ("wraith",1.0,0.5,"middleage_asian_male","short01",["donitz_monk_robe_hood","shoes03"]),
+              ("wraith",1.0,0.5,"middleage_asian_male","short01",["donitz_monk_robe","shoes03"]),
           ]
           for ident,gender,age,skin,hair,clothes in variants:
               bpy.ops.object.select_all(action="SELECT")
