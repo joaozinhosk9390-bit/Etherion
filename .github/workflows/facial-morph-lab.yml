@@ -13,7 +13,7 @@ jobs:
       - name: Instalar Blender e MPFB
         run: |
           set -euo pipefail
-          curl -fL --retry 2 https://download.blender.org/release/Blender4.2/blender-4.2.9-linux-x64.tar.xz -o "$RUNNER_TEMP/blender.tar.xz"
+          curl -fL --retry 2 https://mirror.blender.org/release/Blender4.2/blender-4.2.9-linux-x64.tar.xz -o "$RUNNER_TEMP/blender.tar.xz"
           tar -xJf "$RUNNER_TEMP/blender.tar.xz" -C "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/blender-4.2.9-linux-x64" >> "$GITHUB_PATH"
       - name: Baixar assets CC0 e produzir humanoides
