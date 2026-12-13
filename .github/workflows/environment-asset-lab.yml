@@ -1,0 +1,32 @@
+name: Assets de ambiente CC0
+on:
+  push:
+    paths: [".github/workflows/environment-asset-lab.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  assets:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Obter modelos licenciados
+        run: |
+          set -euo pipefail
+          mkdir output
+          base=https://cdn.mint.gg/owned-artifacts
+          curl -fL --retry 1 --max-time 45 "$base/af8ec03abc23a9f32cf4c27dae08ec43584c1e825917d31374c17301acfbb48d" -o output/pagoda.glb
+          curl -fL --retry 1 --max-time 45 "$base/fb9455dfd03531846fd4b42d6610059c74cc1d8acda71092127e04b0d37ec609" -o output/house.glb
+          curl -fL --retry 1 --max-time 45 "$base/5f06200f17281ac0475fd60fbad5f6baab6b8351a1c314726103f5cf27a1a034" -o output/pine.glb
+          curl -fL --retry 1 --max-time 45 "$base/04937b21cd61189469bcacab7810f4538ae211d21284e80401a0e277c3a6ad89" -o output/sword.glb
+          python - <<'PY'
+          from pathlib import Path
+          for f in Path('output').glob('*.glb'):
+              assert f.read_bytes()[:4]==b'glTF',f
+          PY
+          printf 'CC0 1.0, Mint free 3D models. Sources:\nhttps://mint.gg/free-3d-models/chinese-pagoda\nhttps://mint.gg/free-3d-models/ancient-chinese-house\nhttps://mint.gg/free-3d-models/pine-tree\nhttps://mint.gg/free-3d-models/fantasy-broadsword\n' > output/LICENSE.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: environment-cc0
+          path: output/
+          retention-days: 3
