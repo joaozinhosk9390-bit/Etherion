@@ -13,8 +13,9 @@ jobs:
       - name: Instalar ferramentas
         run: |
           set -euo pipefail
-          sudo apt-get update -qq
-          sudo apt-get install -y blender
+          curl -fL --retry 2 https://download.blender.org/release/Blender4.2/blender-4.2.9-linux-x64.tar.xz -o "$RUNNER_TEMP/blender.tar.xz"
+          tar -xJf "$RUNNER_TEMP/blender.tar.xz" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/blender-4.2.9-linux-x64" >> "$GITHUB_PATH"
           base=https://github.com/godotengine/godot-builds/releases/download/4.4.1-stable
           curl -fL --retry 2 "$base/Godot_v4.4.1-stable_linux.x86_64.zip" -o "$RUNNER_TEMP/godot.zip"
           unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot"
@@ -89,7 +90,10 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: character-integration-report
-          path: ${{ runner.temp }}/character-lab/report.json
+          path: |
+            ${{ runner.temp }}/character-lab/report.json
+            ${{ runner.temp }}/character-lab/character.glb
+            ${{ runner.temp }}/character-lab/LICENSE.md
           if-no-files-found: error
           retention-days: 3
   mpfb:
@@ -105,16 +109,18 @@ jobs:
       - name: Instalar MPFB e validar API de anatomia
         run: |
           set -euo pipefail
-          blender --command extension sync
-          blender --command extension install mpfb --enable
+          blender --background --online-mode --command extension sync
+          blender --background --online-mode --command extension install mpfb --enable
           cat > "$RUNNER_TEMP/check_mpfb.py" <<'PY'
           import bpy, importlib, sys
           bpy.ops.object.select_all(action="SELECT")
           bpy.ops.object.delete(use_global=False)
+          import addon_utils
+          addon_utils.enable("bl_ext.blender_org.mpfb", default_set=False)
           candidates=[m for m in sys.modules if m.endswith("mpfb.services.humanservice")]
           assert candidates, "MPFB not loaded"
           service=importlib.import_module(candidates[0]).HumanService
-          body=service.create_human()
+          body=service.create_human(scale=0.1, feet_on_ground=True)
           service.add_builtin_rig(body,"game_engine")
           assert body.type=="MESH" and len(body.data.vertices)>1000
           rigs=[o for o in bpy.context.scene.objects if o.type=="ARMATURE"]
