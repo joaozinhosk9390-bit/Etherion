@@ -1,0 +1,22 @@
+name: Montaria CC0
+on:
+  push:
+    paths: [".github/workflows/mount-asset.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  asset:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - run: |
+          mkdir output
+          curl -fL --retry 2 https://raw.githubusercontent.com/trebeljahr/quaternius-showcase/main/public/glb/animals_pack/Horse.glb -o output/horse.glb
+          curl -fL --retry 2 https://raw.githubusercontent.com/trebeljahr/quaternius-showcase/main/LICENSES.md -o output/LICENSES.md
+          python -c "from pathlib import Path; assert Path('output/horse.glb').read_bytes()[:4]==b'glTF'"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: horse-cc0
+          path: output/
+          retention-days: 3
